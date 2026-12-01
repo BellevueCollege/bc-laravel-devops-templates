@@ -40,7 +40,7 @@ Each Laravel repo uses two pipeline files that extend templates from this reposi
 6. Add secret `GITHUB_PAT` on the **release** pipeline for GitHub Release upload.
 7. On first run, **Permit** the Environment and template repository if prompted.
 
-Pin the template ref to `refs/tags/v1.0.0` for production; use `refs/heads/trunk` while testing template changes.
+Use `refs/heads/trunk` while testing template changes. When you publish a release tag of this repo, pin app pipelines to that tag (for example `refs/tags/v1.0.0`) instead of `trunk`.
 
 ### Environment object fields
 
@@ -61,8 +61,9 @@ Do **not** set `sshServiceConnection` or `agentPool` — deploy jobs run on the 
 |---|---|
 | App root (non-public) | `/var/www/nonpub/<appname>` |
 | Web root (public) | `/var/www/html/<appname>` |
-| Temp / archives | `/var/www/nonpub/TEMP/` |
+| Temp (extract) | `/var/www/nonpub/TEMP/` (`serverTempRoot`) |
 | Backups | e.g. `/var/www/nonpub/backups/<appname>` |
+| Deploy archives | Agent `Pipeline.Workspace` (per node; retained for audit) |
 
 `public/index.php.azuredevops` must load maintenance mode from the app tree (see idlookup). `#{app.path}#` is the relative path from public to the app root (e.g. `/../../nonpub/idlookup`).
 
@@ -90,7 +91,7 @@ Deploy runs **on each VM** in the Environment (rolling, `maxParallel` default `1
 8. Optional `migrate --force` when `runMigrations: true` (default **false**). Note: with rolling, migrate would run on **every** VM — keep false for shared databases unless you add a one-node strategy later.
 9. `config:cache`, `event:cache`, `view:cache`, optional `route:cache`, `queue:restart`, `php artisan up`.
 10. On failure after swap: restore directories and run `php artisan up`.
-11. Retain **3** backups per node; keep `.tar.gz` on the server for audit.
+11. Retain **3** backups per node; keep the build `.tar.gz` in the agent workspace for audit.
 
 Release deploy downloads the **CI pipeline artifact** (`download: ci`), not the GitHub Release file.
 
@@ -175,6 +176,7 @@ bc-laravel-devops-templates/
 | `cache:clear` permission errors | Mixed ownership under preserved `storage/` paths; same group membership fix as above |
 | `mv` created nested directory | Missing `mv -T` (use current template script) |
 | Tokens left in `.env` | Variable group missing a `#{token}#` name |
+| `Archive must contain public/index.php` on one node only | False failure from `grep -q` SIGPIPE under `pipefail` on a large member list; current script drains `grep` fully. Confirm the archive lists `./public/index.php` on that node |
 | Release deploy wrong archive | Must use `download: ci`, not GitHub asset |
 | Site stuck in maintenance after failed deploy | Rollback should run `artisan up`; check deploy logs |
 | Stage retry redeployed healthy nodes | ADO retries the whole Environment, not only failed VMs |
@@ -216,6 +218,9 @@ Laravel 12 API app; same templates with different parameters.
 | `runNpm` | `false` |
 | `cacheRoutes` | `false` (closure routes in `web.php`) |
 | `runMigrations` | `false` (default) |
+| `serverAppRoot` | `/var/www/nonpub/dataapi` |
+| `serverPublicRoot` | `/var/www/html/aproot/data` |
+| `serverBackupPath` | `/var/www/nonpub/backups/dataapi` |
 | Test Environment | `ApacheTest-C` |
 | Prod Environment | `ApacheProd-C` |
 
@@ -258,7 +263,7 @@ Each row is a Library variable name (must match exactly). Lock values that are s
 | `jwt.secret` | Yes |
 | `internal.domain` | |
 
-Also set **`app.path`** in the group (used in `public/index.php.azuredevops` for `#{app.path}#`, e.g. `/../../nonpub/data-api`).
+Also set **`app.path`** in the group (used in `public/index.php.azuredevops` for `#{app.path}#`, e.g. `/../../nonpub/dataapi`).
 
 Token names differ from idlookup (e.g. `azure.client.id` vs `azure.clientid`). Do not reuse idlookup’s group for data-api without renaming variables.
 
