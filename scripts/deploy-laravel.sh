@@ -198,14 +198,16 @@ backup_live_directories() {
   log_phase "Backup live directories"
   mkdir -p "$BACKUP_ROOT"
 
-  if [[ -d "$SERVER_APP_ROOT" ]]; then
-    echo "Backing up app to ${BACKUP_ROOT}/app"
-    mv -T "$SERVER_APP_ROOT" "${BACKUP_ROOT}/app"
-  fi
-
+  # Copy public first: it can fail (e.g. Apache-owned files), and no rollback
+  # runs before the swap starts, so the live app must still be in place then.
   if [[ -d "$SERVER_PUBLIC_ROOT" ]]; then
     echo "Backing up public to ${BACKUP_ROOT}/public"
     cp -a "${SERVER_PUBLIC_ROOT}/." "${BACKUP_ROOT}/public/"
+  fi
+
+  if [[ -d "$SERVER_APP_ROOT" ]]; then
+    echo "Backing up app to ${BACKUP_ROOT}/app"
+    mv -T "$SERVER_APP_ROOT" "${BACKUP_ROOT}/app"
   fi
 }
 
