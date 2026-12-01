@@ -24,6 +24,8 @@ parameters:
     type: boolean
   - name: artifactFolder
     type: string
+  - name: buildId
+    type: string
 
 steps:
 
@@ -35,6 +37,7 @@ steps:
     parameters:
       appName: ${{ parameters.appName }}
       artifactFolder: ${{ parameters.artifactFolder }}
+      buildId: ${{ parameters.buildId }}
 
   - script: |
       set -Eeuo pipefail

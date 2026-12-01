@@ -166,3 +166,4 @@ stages:
                       cacheBootstrapOnDeploy: ${{ parameters.cacheBootstrapOnDeploy }}
                       runMigrations: ${{ parameters.runMigrations }}
                       artifactFolder: '$(Pipeline.Workspace)/${{ parameters.appName }}'
+                      buildId: '$(Build.BuildId)'

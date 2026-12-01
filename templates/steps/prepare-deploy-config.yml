@@ -10,6 +10,8 @@ parameters:
     type: string
   - name: artifactFolder
     type: string
+  - name: buildId
+    type: string
 
 steps:
 
@@ -18,15 +20,21 @@ steps:
 
       ARTIFACT_FOLDER="${{ parameters.artifactFolder }}"
       APP_NAME="${{ parameters.appName }}"
+      BUILD_ID="${{ parameters.buildId }}"
       CONFIG_ROOT="${AGENT_TEMPDIRECTORY}/laravel-deploy-config"
       EXTRACT_ROOT="${AGENT_TEMPDIRECTORY}/laravel-deploy-extract"
 
       rm -rf "$CONFIG_ROOT" "$EXTRACT_ROOT"
       mkdir -p "$CONFIG_ROOT/public" "$EXTRACT_ROOT"
 
-      ARCHIVE_PATH="$(find "$ARTIFACT_FOLDER" -maxdepth 1 -type f -name "${APP_NAME}_*.tar.gz" | head -1)"
-      if [ -z "$ARCHIVE_PATH" ]; then
-        echo "ERROR: No archive matching ${APP_NAME}_*.tar.gz in ${ARTIFACT_FOLDER}"
+      if [ -z "$BUILD_ID" ]; then
+        echo "ERROR: buildId is empty; cannot select the deploy archive"
+        exit 1
+      fi
+
+      ARCHIVE_PATH="${ARTIFACT_FOLDER}/${APP_NAME}_${BUILD_ID}.tar.gz"
+      if [ ! -f "$ARCHIVE_PATH" ]; then
+        echo "ERROR: Archive missing at ${ARCHIVE_PATH}"
         ls -la "$ARTIFACT_FOLDER" || true
         exit 1
       fi
