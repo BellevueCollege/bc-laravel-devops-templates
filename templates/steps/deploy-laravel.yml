@@ -77,3 +77,16 @@ steps:
         "$RUN_MIGRATIONS" \
         "$CACHE_BOOTSTRAP"
     displayName: 'Run local deploy script'
+
+  - script: |
+      set -Eeuo pipefail
+
+      CONFIG_DIR="$(laravelDeployConfigDir)"
+      if [ -n "$CONFIG_DIR" ] && [ -d "$CONFIG_DIR" ]; then
+        rm -rf "$CONFIG_DIR"
+        echo "Removed rendered deploy config at ${CONFIG_DIR}"
+      else
+        echo "No rendered deploy config directory to remove."
+      fi
+    displayName: 'Remove rendered deploy config'
+    condition: always()
