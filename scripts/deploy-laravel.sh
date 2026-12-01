@@ -76,9 +76,11 @@ validate_paths() {
 
 # List archive members once. Avoids tar|grep under pipefail: when grep exits
 # early on a match, tar gets SIGPIPE and the pipeline falsely fails.
+# grep must read all input (no -q) for the same reason: the member list is
+# large (vendor/), so printf can still hit SIGPIPE if grep exits on first match.
 archive_contains_member() {
   local pattern="$1"
-  printf '%s\n' "${ARCHIVE_MEMBER_LIST}" | grep -Eq "$pattern"
+  printf '%s\n' "${ARCHIVE_MEMBER_LIST}" | grep -E "$pattern" >/dev/null
 }
 
 validate_archive() {
