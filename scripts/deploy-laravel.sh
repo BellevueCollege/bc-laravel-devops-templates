@@ -431,7 +431,7 @@ prune_old_backups() {
     return 0
   fi
 
-  IFS=$'\n' sorted=( $(printf '%s\n' "${backup_dirs[@]}" | sort -r) )
+  IFS=$'\n' sorted=( $(printf '%s\n' "${backup_dirs[@]}" | sort -rV) )
   unset IFS
 
   local index
