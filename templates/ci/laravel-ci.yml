@@ -138,6 +138,7 @@ stages:
       displayName: "${{ testEnv.displayName }}"
       dependsOn: Build
       condition: and(succeeded(), or(eq(variables['Build.Reason'], 'PullRequest'), eq(variables['Build.SourceBranch'], 'refs/heads/trunk')))
+      lockBehavior: sequential
       jobs:
         - deployment: ${{ testEnv.name }}
           displayName: Deploy

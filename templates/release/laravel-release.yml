@@ -71,6 +71,7 @@ stages:
     - stage: DeployProd_${{ prodEnv.name }}
       displayName: "${{ prodEnv.displayName }}"
       dependsOn: AttachRelease
+      lockBehavior: sequential
       jobs:
         - deployment: ${{ prodEnv.name }}
           displayName: Deploy
