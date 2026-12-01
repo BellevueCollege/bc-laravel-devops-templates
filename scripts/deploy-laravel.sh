@@ -169,8 +169,23 @@ apply_deploy_config_files() {
   fi
 
   cp "$ENV_FILE" "${EXTRACT_DIR}/.env"
+  restrict_env_file_permissions "${EXTRACT_DIR}/.env"
   rm -f "${EXTRACT_DIR}/public/index.php"
   cp "$INDEX_FILE" "${EXTRACT_DIR}/public/index.php"
+}
+
+# PHP-FPM must read .env; other accounts on the host should not.
+restrict_env_file_permissions() {
+  local env_path="$1"
+  local web_group="${LARAVEL_WEB_GROUP:-www-data}"
+
+  if ! id -nG "$(whoami)" | tr ' ' '\n' | grep -qx "$web_group"; then
+    echo "WARNING: $(whoami) is not in group ${web_group}; leaving ${env_path} with default permissions."
+    return 0
+  fi
+
+  chgrp "$web_group" "$env_path"
+  chmod 0640 "$env_path"
 }
 
 validate_php_before_swap() {
