@@ -100,7 +100,7 @@ validate_archive() {
 
   ARCHIVE_MEMBER_LIST="$(tar -tzf "$ARCHIVE_PATH")"
 
-  if ! archive_contains_member '(^|/)artisan$'; then
+  if ! archive_contains_member '(^|\./)artisan$'; then
     echo "Archive members matching artisan / public/index.php:"
     printf '%s\n' "${ARCHIVE_MEMBER_LIST}" | grep -E 'artisan|public/index\.php' || true
     echo "Archive members (first 40):"
@@ -108,7 +108,7 @@ validate_archive() {
     fail_with_message "Archive must contain artisan at the application root"
   fi
 
-  if ! archive_contains_member 'public/index\.php$'; then
+  if ! archive_contains_member '(^|\./)public/index\.php$'; then
     fail_with_message "Archive must contain public/index.php"
   fi
 }
