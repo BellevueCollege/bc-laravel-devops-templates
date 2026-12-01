@@ -352,30 +352,58 @@ run_post_swap_artisan() {
   normalize_runtime_permissions
 }
 
-restore_from_backup() {
-  log_phase "Rollback"
+restore_app_from_backup() {
+  local app_backup
+
+  # A retried build moves its live app to previous_attempt_app. That is newer
+  # than the snapshot taken under the same build ID, so it takes priority.
+  if [[ -d "${BACKUP_ROOT}/previous_attempt_app" ]]; then
+    app_backup="${BACKUP_ROOT}/previous_attempt_app"
+  elif [[ -d "${BACKUP_ROOT}/app" ]]; then
+    app_backup="${BACKUP_ROOT}/app"
+  else
+    return 0
+  fi
+
+  # Before the new app is in place, a directory here is still the live app.
+  if [[ -d "$SERVER_APP_ROOT" ]] && [[ "$APP_SWAP_DONE" != true ]]; then
+    echo "New app was never swapped in; leaving the live app in place."
+    return 0
+  fi
+
+  rm -rf "$SERVER_APP_ROOT"
+  mv -T "$app_backup" "$SERVER_APP_ROOT"
+  echo "Restored app from ${app_backup}."
+}
+
+restore_public_from_backup() {
   local public_parent
   local aside_dir
 
   public_parent="$(dirname "$SERVER_PUBLIC_ROOT")"
   aside_dir="${public_parent}/${APP_NAME}_${BUILD_ID}_public_aside"
 
-  if [[ -d "${BACKUP_ROOT}/app" ]]; then
-    rm -rf "$SERVER_APP_ROOT"
-    mv -T "${BACKUP_ROOT}/app" "$SERVER_APP_ROOT"
-    echo "Restored app from backup."
+  # The aside directory is the exact tree that was live before this deploy.
+  if [[ -d "$aside_dir" ]]; then
+    rm -rf "$SERVER_PUBLIC_ROOT"
+    mv -T "$aside_dir" "$SERVER_PUBLIC_ROOT"
+    echo "Restored public from aside directory."
+    return 0
   fi
 
-  if [[ -d "${BACKUP_ROOT}/public" ]]; then
+  # Without an aside directory, only a completed swap replaced the live public.
+  if [[ "$PUBLIC_SWAP_DONE" == true ]] && [[ -d "${BACKUP_ROOT}/public" ]]; then
     rm -rf "$SERVER_PUBLIC_ROOT"
     mkdir -p "$SERVER_PUBLIC_ROOT"
     cp -a "${BACKUP_ROOT}/public/." "$SERVER_PUBLIC_ROOT/"
     echo "Restored public from backup."
-  elif [[ -d "$aside_dir" ]]; then
-    rm -rf "$SERVER_PUBLIC_ROOT"
-    mv -T "$aside_dir" "$SERVER_PUBLIC_ROOT"
-    echo "Restored public from aside directory."
   fi
+}
+
+restore_from_backup() {
+  log_phase "Rollback"
+  restore_app_from_backup
+  restore_public_from_backup
 
   (cd "$SERVER_APP_ROOT" && php artisan up) \
     || echo "WARNING: artisan up failed - manual intervention required"
