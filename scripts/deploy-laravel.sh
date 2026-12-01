@@ -348,8 +348,6 @@ run_post_swap_artisan() {
   php artisan tinker --execute="\$connection = config('database.default'); echo 'app.env=' . config('app.env') . PHP_EOL . 'cache.default=' . config('cache.default') . PHP_EOL . 'queue.default=' . config('queue.default') . PHP_EOL . 'session.driver=' . config('session.driver') . PHP_EOL . 'db.connection=' . \$connection . PHP_EOL . 'db.driver=' . config('database.connections.' . \$connection . '.driver') . PHP_EOL . 'db.host=' . config('database.connections.' . \$connection . '.host') . PHP_EOL . 'db.database=' . config('database.connections.' . \$connection . '.database') . PHP_EOL;"
 
   php artisan queue:restart
-
-  normalize_runtime_permissions
 }
 
 restore_app_from_backup() {
