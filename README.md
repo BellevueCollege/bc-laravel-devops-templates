@@ -171,6 +171,7 @@ bc-laravel-devops-templates/
 | Deploy cannot checkout templates | VM agent cannot reach GitHub; check network / service connection |
 | `php not found` | PHP not on the **deployment agent** user’s PATH |
 | Apache cannot read files | Agent umask/ACLs; check `getfacl` and group membership |
+| `is not in group www-data` deploy error | Deploy refuses to run because `.env` and `bootstrap/cache` secrets could only be shared with PHP-FPM by making them world-readable; add the agent user to `www-data` (or `LARAVEL_WEB_GROUP`) |
 | `tempnam(): file created in the system's temporary directory` | `storage/framework/views` not writable by PHP-FPM; agent user must be in the web server group (e.g. `www-data`) |
 | Session / `file_put_contents` permission denied under `storage/` | Deployment agent not in `www-data` (or `LARAVEL_WEB_GROUP`); deploy recreates `framework/{sessions,views,cache}` but cannot fix root-owned trees |
 | `cache:clear` permission errors | Mixed ownership under preserved `storage/` paths; same group membership fix as above |

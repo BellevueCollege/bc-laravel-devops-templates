@@ -13,6 +13,9 @@
 set -Eeuo pipefail
 
 readonly BACKUP_RETENTION_COUNT=3
+# Files holding secrets (.env, cached config) are created with no access for
+# other accounts, then handed to the web group.
+readonly SECRET_FILE_UMASK=0027
 
 APP_NAME="${1:?app name required}"
 SERVER_APP_ROOT="${2:?server app root required}"
@@ -72,6 +75,16 @@ validate_paths() {
   assert_absolute_path "serverPublicRoot" "$SERVER_PUBLIC_ROOT"
   assert_absolute_path "serverTempRoot" "$SERVER_TEMP_ROOT"
   assert_absolute_path "serverBackupPath" "$SERVER_BACKUP_PATH"
+}
+
+# Secret files can only be shared with PHP-FPM through the web group. Without
+# it they would have to stay readable by every account, so refuse to deploy.
+require_agent_in_web_group() {
+  local web_group="${LARAVEL_WEB_GROUP:-www-data}"
+
+  if ! id -nG "$(whoami)" | tr ' ' '\n' | grep -qx "$web_group"; then
+    fail_with_message "$(whoami) is not in group ${web_group}; add the deployment agent user to ${web_group} on the VM"
+  fi
 }
 
 # List archive members once. Avoids tar|grep under pipefail: when grep exits
@@ -168,7 +181,8 @@ apply_deploy_config_files() {
     fail_with_message "Filled index.php still contains token placeholders: $(grep -oE '#\{[^}]+\}#' "$INDEX_FILE" | sort -u | paste -sd ', ' -)"
   fi
 
-  cp "$ENV_FILE" "${EXTRACT_DIR}/.env"
+  rm -f "${EXTRACT_DIR}/.env"
+  (umask "$SECRET_FILE_UMASK" && cp "$ENV_FILE" "${EXTRACT_DIR}/.env")
   restrict_env_file_permissions "${EXTRACT_DIR}/.env"
   rm -f "${EXTRACT_DIR}/public/index.php"
   cp "$INDEX_FILE" "${EXTRACT_DIR}/public/index.php"
@@ -179,13 +193,25 @@ restrict_env_file_permissions() {
   local env_path="$1"
   local web_group="${LARAVEL_WEB_GROUP:-www-data}"
 
-  if ! id -nG "$(whoami)" | tr ' ' '\n' | grep -qx "$web_group"; then
-    echo "WARNING: $(whoami) is not in group ${web_group}; leaving ${env_path} with default permissions."
-    return 0
-  fi
-
   chgrp "$web_group" "$env_path"
   chmod 0640 "$env_path"
+}
+
+# artisan writes .env values (app key, passwords, API secrets) into
+# bootstrap/cache/config.php, so every cached file gets the .env permissions.
+restrict_app_secret_files() {
+  local app_root="$1"
+  local cached_file
+
+  if [[ -f "${app_root}/.env" ]]; then
+    restrict_env_file_permissions "${app_root}/.env"
+  fi
+
+  shopt -s nullglob
+  for cached_file in "${app_root}/bootstrap/cache/"*.php; do
+    restrict_env_file_permissions "$cached_file"
+  done
+  shopt -u nullglob
 }
 
 validate_php_before_swap() {
@@ -195,6 +221,11 @@ validate_php_before_swap() {
 }
 
 backup_live_directories() {
+  # mv keeps file modes, so lock secrets in the live app before it becomes a backup.
+  if [[ -d "$SERVER_APP_ROOT" ]]; then
+    restrict_app_secret_files "$SERVER_APP_ROOT"
+  fi
+
   if [[ -d "$BACKUP_ROOT" ]]; then
     echo "Backup for build ${BUILD_ID} already exists; skipping new backup snapshot."
     if [[ -d "$SERVER_APP_ROOT" ]]; then
@@ -348,6 +379,10 @@ run_post_swap_artisan() {
   fi
 
   if [[ "$CACHE_BOOTSTRAP" == "true" ]] || [[ "$CACHE_BOOTSTRAP" == "True" ]]; then
+    local previous_umask
+    previous_umask="$(umask)"
+    umask "$SECRET_FILE_UMASK"
+
     php artisan config:cache
     php artisan event:cache
     php artisan view:cache
@@ -355,6 +390,9 @@ run_post_swap_artisan() {
     if [[ "$CACHE_ROUTES" == "true" ]] || [[ "$CACHE_ROUTES" == "True" ]]; then
       php artisan route:cache
     fi
+
+    umask "$previous_umask"
+    restrict_app_secret_files "$SERVER_APP_ROOT"
   else
     echo "Skipping config/event/view/route cache so .env changes apply without artisan optimize:clear"
   fi
@@ -491,6 +529,7 @@ main() {
   trap on_error ERR
   log_agent_context
   validate_paths
+  require_agent_in_web_group
   validate_archive
   extract_archive
   preserve_live_storage
